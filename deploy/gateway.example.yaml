@@ -1,0 +1,28 @@
+# Sample gateway config (hot-reloaded: edit this file and the gateway picks it up within ~1s).
+listen: { http: "0.0.0.0:8080" }
+admin: { listen: "0.0.0.0:9090" }   # /metrics, /healthz (do not publish publicly)
+
+# Enable JWT routes by adding (needs an IdP JWKS endpoint; RS256/ES256 only):
+# jwt: { issuer: "https://idp.example.com", audience: "gateway", jwks_url: "https://idp.example.com/.well-known/jwks.json" }
+
+upstreams:
+  - name: web
+    algorithm: round_robin
+    endpoints: ["echo-http-1:8000", "echo-http-2:8000"]
+    health_check_path: /healthz
+    health_check: { interval_secs: 5, timeout_secs: 2, unhealthy_threshold: 2, healthy_threshold: 2 }
+  - name: ws
+    endpoints: ["echo-ws:8000"]
+  - name: sse
+    algorithm: least_conn
+    endpoints: ["echo-sse:8000"]
+
+consumers:
+  # SHA-256 of the key "demo-key"; generate yours with: printf 'key' | sha256sum
+  - { name: demo, api_key_sha256: "c48a01f49fd0f2cc404bc3cbbc80e91457a3d41bb429a695243de4c61794155c" }
+
+routes:
+  - { name: web,    match: { path_prefix: /web }, upstream: web, rate_limit: { rps: 20, burst: 40 } }
+  - { name: secure, match: { path_prefix: /secure }, upstream: web, auth: api_key, rate_limit: { rps: 5, burst: 10 } }
+  - { name: ws,     match: { path_prefix: /ws }, upstream: ws }
+  - { name: sse,    match: { path_prefix: /sse }, upstream: sse }

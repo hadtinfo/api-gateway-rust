@@ -1,0 +1,11 @@
+[package]
+name = "tls-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+[dependencies]
+rustls = { version = "0.23" }
+rustls-pemfile = "2"
+
+[workspace]

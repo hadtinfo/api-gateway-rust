@@ -1,0 +1,1 @@
+Test-only ES256 keys (not secrets; used by tests/integration.rs). Generated with: openssl ecparam -name prime256v1 -genkey | openssl pkcs8 -topk8 -nocrypt

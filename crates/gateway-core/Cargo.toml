@@ -1,0 +1,33 @@
+[package]
+name = "gateway-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+[dependencies]
+arc-swap = "1.9.5"
+async-trait = "0.1.92"
+gateway-config = { version = "0.0.1", path = "../gateway-config" }
+http = "1.6.0"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
+log = "0.4.35"
+pingora = { version = "0.9.1", features = ["proxy", "lb"] }
+prometheus = "0.14.0"
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws_lc_rs"], optional = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = "1.0.157"
+sha2.workspace = true
+subtle = "2.6.1"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "time", "signal", "net", "io-util"] }
+ureq = "3.6.0"
+
+[dev-dependencies]
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["use_pem", "rust_crypto"] }
+tempfile = "3.27.0"
+tungstenite = "0.30.0"
+
+[features]
+# TLS backends are mutually exclusive; plain HTTP is the default build. See ADR 0001.
+tls-rustls = ["pingora/rustls", "dep:rustls"]
+tls-boring = ["pingora/boringssl"]
+rustls = ["dep:rustls"]
