@@ -1,0 +1,9 @@
+[package]
+name = "gateway-config"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+[dependencies]
+serde.workspace = true
+serde_yaml.workspace = true
+thiserror.workspace = true

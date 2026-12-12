@@ -20,4 +20,8 @@ data-plane core (planned on [Pingora](https://github.com/cloudflare/pingora)).
 
 ## License
 
-TBD
+Apache-2.0 — see [LICENSE](LICENSE).
+
+## Phase 0 status
+Workspace: `gateway-config` (YAML parse/validate/route table, implemented), `gateway-core` (LB, token bucket, API-key helpers; Pingora proxy **not yet integrated**), other crates are skeletons. See `docs/adr/0001-data-plane-core.md`.
+`cargo run -p gateway-cli -- validate -c config.yaml`

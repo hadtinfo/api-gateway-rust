@@ -1,0 +1,10 @@
+[package]
+name = "gateway-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+[[bin]]
+name = "gateway"
+path = "src/main.rs"
+[dependencies]
+gateway-config = { path = "../gateway-config" }
