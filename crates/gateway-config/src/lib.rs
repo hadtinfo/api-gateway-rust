@@ -19,11 +19,105 @@ pub enum ConfigError {
 #[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
+    pub listen: Listen,
+    #[serde(default)]
+    pub admin: Admin,
+    pub jwt: Option<Jwt>,
+    #[serde(default)]
     pub upstreams: Vec<Upstream>,
     #[serde(default)]
     pub consumers: Vec<Consumer>,
     #[serde(default)]
     pub routes: Vec<Route>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Listen {
+    #[serde(default = "default_http")]
+    pub http: String,
+    pub tls: Option<Tls>,
+}
+fn default_http() -> String {
+    "0.0.0.0:8080".into()
+}
+impl Default for Listen {
+    fn default() -> Self {
+        Self {
+            http: default_http(),
+            tls: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Tls {
+    pub cert: String,
+    pub key: String,
+}
+
+/// Admin listener serving `/metrics` and `/healthz` (kept off the data port).
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Admin {
+    #[serde(default = "default_admin")]
+    pub listen: String,
+}
+fn default_admin() -> String {
+    "127.0.0.1:9090".into()
+}
+impl Default for Admin {
+    fn default() -> Self {
+        Self {
+            listen: default_admin(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Jwt {
+    pub issuer: Option<String>,
+    pub audience: Option<String>,
+    pub jwks_url: String,
+    #[serde(default = "default_refresh")]
+    pub jwks_refresh_secs: u64,
+}
+fn default_refresh() -> u64 {
+    300
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct HealthCheck {
+    #[serde(default = "d_interval")]
+    pub interval_secs: u64,
+    #[serde(default = "d_timeout")]
+    pub timeout_secs: u64,
+    #[serde(default = "d_thr")]
+    pub unhealthy_threshold: u32,
+    #[serde(default = "d_thr")]
+    pub healthy_threshold: u32,
+}
+fn d_interval() -> u64 {
+    5
+}
+fn d_timeout() -> u64 {
+    2
+}
+fn d_thr() -> u32 {
+    2
+}
+impl Default for HealthCheck {
+    fn default() -> Self {
+        Self {
+            interval_secs: d_interval(),
+            timeout_secs: d_timeout(),
+            unhealthy_threshold: d_thr(),
+            healthy_threshold: d_thr(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Default)]
@@ -42,6 +136,8 @@ pub struct Upstream {
     pub algorithm: Algorithm,
     pub endpoints: Vec<String>,
     pub health_check_path: Option<String>,
+    #[serde(default)]
+    pub health_check: HealthCheck,
 }
 
 /// Secrets are never plaintext: SHA-256 hex hash or an `${ENV}` reference.
@@ -116,8 +212,24 @@ pub fn validate(cfg: &Config) -> Result<(), ConfigError> {
         if !ups.insert(u.name.as_str()) {
             return invalid(format!("duplicate upstream {}", u.name));
         }
+        let hc = &u.health_check;
+        if hc.interval_secs == 0
+            || hc.timeout_secs == 0
+            || hc.unhealthy_threshold == 0
+            || hc.healthy_threshold == 0
+        {
+            return invalid(format!(
+                "upstream {}: health_check values must be > 0",
+                u.name
+            ));
+        }
         if u.endpoints.is_empty() {
             return invalid(format!("upstream {} has no endpoints", u.name));
+        }
+    }
+    if let Some(t) = &cfg.listen.tls {
+        if t.cert.is_empty() || t.key.is_empty() {
+            return invalid("listen.tls needs cert and key");
         }
     }
     for c in &cfg.consumers {
@@ -150,6 +262,12 @@ pub fn validate(cfg: &Config) -> Result<(), ConfigError> {
             if !p.starts_with('/') {
                 return invalid(format!("route {}: path must start with /", r.name));
             }
+        }
+        if r.auth == AuthMode::Jwt && cfg.jwt.is_none() {
+            return invalid(format!(
+                "route {}: auth jwt requires a `jwt` section",
+                r.name
+            ));
         }
         if let Some(rl) = &r.rate_limit {
             if rl.rps == 0 || rl.burst == 0 {
@@ -287,6 +405,16 @@ routes:
         assert_eq!(find(&t, "other", "/apix", "GET", None), Some("root"));
         assert_eq!(find(&t, "o", "/h", "GET", Some("1")), Some("hdr"));
         assert_eq!(find(&t, "o", "/h", "GET", None), Some("root"));
+    }
+    #[test]
+    fn sample_config_is_valid() {
+        let src = include_str!("../../../deploy/gateway.example.yaml");
+        assert!(parse(src).is_ok());
+    }
+    #[test]
+    fn rejects_jwt_route_without_jwt_section() {
+        let y = "upstreams: [{name: a, endpoints: ['x:1']}]\nroutes: [{name: r, upstream: a, auth: jwt}]";
+        assert!(parse(y).is_err());
     }
     #[test]
     fn rejects_bad() {

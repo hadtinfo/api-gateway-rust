@@ -1,31 +1,43 @@
 name: ci
 on: [push, pull_request]
+env:
+  CARGO_TERM_COLOR: always
 jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake clang protobuf-compiler
       - uses: dtolnay/rust-toolchain@stable
         with: { components: "rustfmt, clippy" }
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: TLS (rustls + aws-lc-rs) builds and lints
+        run: cargo clippy -p gateway-core --features tls-rustls --locked -- -D warnings
+      - name: sample config validates
+        run: cargo run -q -p gateway-cli --locked -- validate -c deploy/gateway.example.yaml
+      - name: compose file parses
+        run: python3 -c "import yaml,sys; yaml.safe_load(open('deploy/docker-compose.yml'))"
   deny:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
+        with: { arguments: --all-features, command: check }
   audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: rustsec/audit-check@v2
-        with: { token: "${{ secrets.GITHUB_TOKEN }}" }
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit   # fails on vulnerabilities; unmaintained notices are warnings
   fuzz-smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "fuzz -> target" }
       - run: cargo install cargo-fuzz --locked
       - run: cargo fuzz run parse_config -- -max_total_time=60

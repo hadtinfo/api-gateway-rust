@@ -19,6 +19,9 @@ allow = [
   "MPL-2.0",
   "CDLA-Permissive-2.0",
   "OpenSSL",
+  # Added 2026-12-12 (Phase 0a, needs owner confirmation): public-domain dedication, NOT copyleft.
+  # Required by tiny-keccak 2.0.2 (via pingora-core -> flurry -> ahash -> const-random).
+  "CC0-1.0",
 ]
 confidence-threshold = 0.8
 

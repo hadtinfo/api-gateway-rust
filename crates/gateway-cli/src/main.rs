@@ -1,12 +1,22 @@
 use std::process::ExitCode;
+
+const USAGE: &str =
+    "usage:\n  gateway validate -c <config.yaml>\n  gateway run --config <config.yaml>";
+
+fn flag(a: &[String]) -> Option<&String> {
+    a.iter()
+        .position(|x| x == "-c" || x == "--config")
+        .and_then(|i| a.get(i + 1))
+}
+
 fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().collect();
-    match (
-        a.get(1).map(String::as_str),
-        a.get(2).map(String::as_str),
-        a.get(3),
-    ) {
-        (Some("validate"), Some("-c"), Some(p)) => match std::fs::read_to_string(p) {
+    let Some(path) = flag(&a[1..]) else {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    };
+    match a.get(1).map(String::as_str) {
+        Some("validate") => match std::fs::read_to_string(path) {
             Ok(s) => match gateway_config::parse(&s) {
                 Ok(c) => {
                     println!(
@@ -22,12 +32,22 @@ fn main() -> ExitCode {
                 }
             },
             Err(e) => {
-                eprintln!("read {p}: {e}");
+                eprintln!("read {path}: {e}");
                 ExitCode::from(1)
             }
         },
+        Some("run") => {
+            env_logger::init();
+            match gateway_core::build_server(path) {
+                Ok(server) => server.run_forever(),
+                Err(e) => {
+                    eprintln!("cannot start: {e}");
+                    ExitCode::from(1)
+                }
+            }
+        }
         _ => {
-            eprintln!("usage: gateway validate -c <config.yaml>  (run: not implemented yet)");
+            eprintln!("{USAGE}");
             ExitCode::from(2)
         }
     }
