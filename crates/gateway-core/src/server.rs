@@ -89,12 +89,15 @@ pub fn build_server(config_path: &str) -> Result<Server, String> {
     let src = std::fs::read_to_string(config_path).map_err(|e| format!("read config: {e}"))?;
     let cfg = gateway_config::parse(&src).map_err(|e| e.to_string())?;
     let listen = cfg.listen.clone();
+    let shutdown = cfg.shutdown.clone();
     let admin_addr = cfg.admin.listen.clone();
     let rt = Arc::new(ArcSwap::from_pointee(Runtime::build(cfg, None)?));
     let metrics = Arc::new(Metrics::new());
 
     let conf = ServerConf {
         threads: 2,
+        grace_period_seconds: Some(shutdown.grace_period_seconds),
+        graceful_shutdown_timeout_seconds: Some(shutdown.graceful_shutdown_timeout_seconds),
         ..ServerConf::default()
     };
     let mut server = Server::new_with_opt_and_conf(None, conf);

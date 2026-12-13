@@ -1,9 +1,10 @@
+use rustls::pki_types::{pem::PemObject, CertificateDer};
 use std::io::{Read, Write};
 use std::sync::Arc;
 fn main() {
     let pem = std::fs::read("ca.crt").unwrap();
     let mut roots = rustls::RootCertStore::empty();
-    for c in rustls_pemfile::certs(&mut &pem[..]) { roots.add(c.unwrap()).unwrap(); }
+    for c in CertificateDer::pem_slice_iter(&pem) { roots.add(c.unwrap()).unwrap(); }
     let cfg = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
     let name = "localhost".try_into().unwrap();
     let mut conn = rustls::ClientConnection::new(Arc::new(cfg), name).unwrap();

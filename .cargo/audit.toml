@@ -1,0 +1,16 @@
+# cargo-audit policy. 0 vulnerabilities are tolerated. Only the "unmaintained" notices
+# below are ignored; all four are transitive dependencies of pingora-* 0.9.1 (the latest
+# release) with no known vulnerability. Re-check on every Pingora upgrade.
+[advisories]
+ignore = [
+  # unsafe-libyaml: via pingora-core -> serde_yaml (Pingora's own YAML conf). Our own
+  # YAML parsing uses serde_norway (maintained fork, unsafe-libyaml-norway).
+  "RUSTSEC-2024-0449",
+  # derivative: proc-macro used by pingora-core / pingora-load-balancing.
+  "RUSTSEC-2024-0388",
+  # rustls-pemfile: via pingora-rustls (only exercised with feature tls-rustls). The
+  # project's own code uses rustls-pki-types' PEM API.
+  "RUSTSEC-2025-0134",
+  # chrono: via pingora-core; unmaintained notice, no vulnerability.
+  "RUSTSEC-2026-0543",
+]

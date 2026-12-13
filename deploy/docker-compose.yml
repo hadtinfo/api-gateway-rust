@@ -1,10 +1,12 @@
 services:
   gateway:
+    image: apigw/gateway:dev
     build: { context: .., dockerfile: Dockerfile, target: gateway }
     ports: ["8080:8080", "9090:9090"]
     volumes: ["./gateway.example.yaml:/etc/gateway/gateway.yaml:ro"]
     depends_on: [echo-http-1, echo-http-2, echo-ws, echo-sse]
   echo-http-1: &echo
+    image: apigw/upstream:dev
     build: { context: .., dockerfile: Dockerfile, target: upstream }
     environment: { NAME: http-1 }
   echo-http-2:

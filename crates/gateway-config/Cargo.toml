@@ -6,5 +6,5 @@ publish.workspace = true
 license.workspace = true
 [dependencies]
 serde.workspace = true
-serde_yaml.workspace = true
+serde_norway.workspace = true
 thiserror.workspace = true

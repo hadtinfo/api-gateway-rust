@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1
 FROM rust:1.100-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends cmake clang protobuf-compiler && rm -rf /var/lib/apt/lists/*
+# Opt-in TLS image: --build-arg FEATURES=gateway-core/tls-rustls
+ARG FEATURES=""
 WORKDIR /src
 COPY . .
-RUN cargo build --release --locked -p gateway-cli \
+RUN cargo build --release --locked -p gateway-cli ${FEATURES:+--features $FEATURES} \
  && cargo build --release --locked --manifest-path examples/upstream/Cargo.toml
 
 FROM gcr.io/distroless/cc-debian12:nonroot AS gateway
