@@ -22,6 +22,8 @@ pub struct Config {
     pub listen: Listen,
     #[serde(default)]
     pub admin: Admin,
+    #[serde(default)]
+    pub shutdown: Shutdown,
     pub jwt: Option<Jwt>,
     #[serde(default)]
     pub upstreams: Vec<Upstream>,
@@ -55,6 +57,35 @@ impl Default for Listen {
 pub struct Tls {
     pub cert: String,
     pub key: String,
+}
+
+/// Graceful-shutdown timing (read at startup only; not hot-reloadable).
+///
+/// On SIGTERM Pingora sleeps `grace_period_seconds` unconditionally (in-flight requests
+/// keep running meanwhile), then gives runtimes `graceful_shutdown_timeout_seconds` to
+/// finish before connections are dropped. Pingora's own defaults are 300 s and 5 s; the
+/// defaults here (5 s / 10 s) suit Kubernetes. Total worst case = grace + timeout.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Shutdown {
+    #[serde(default = "d_grace")]
+    pub grace_period_seconds: u64,
+    #[serde(default = "d_shutdown_timeout")]
+    pub graceful_shutdown_timeout_seconds: u64,
+}
+fn d_grace() -> u64 {
+    5
+}
+fn d_shutdown_timeout() -> u64 {
+    10
+}
+impl Default for Shutdown {
+    fn default() -> Self {
+        Self {
+            grace_period_seconds: d_grace(),
+            graceful_shutdown_timeout_seconds: d_shutdown_timeout(),
+        }
+    }
 }
 
 /// Admin listener serving `/metrics` and `/healthz` (kept off the data port).
@@ -198,7 +229,7 @@ pub fn parse(src: &str) -> Result<Config, ConfigError> {
     if src.len() > MAX_CONFIG_BYTES {
         return Err(ConfigError::TooLarge);
     }
-    let cfg: Config = serde_yaml::from_str(src).map_err(|e| ConfigError::Yaml(e.to_string()))?;
+    let cfg: Config = serde_norway::from_str(src).map_err(|e| ConfigError::Yaml(e.to_string()))?;
     validate(&cfg)?;
     Ok(cfg)
 }
@@ -405,6 +436,35 @@ routes:
         assert_eq!(find(&t, "other", "/apix", "GET", None), Some("root"));
         assert_eq!(find(&t, "o", "/h", "GET", Some("1")), Some("hdr"));
         assert_eq!(find(&t, "o", "/h", "GET", None), Some("root"));
+    }
+    #[test]
+    fn shutdown_defaults_and_override() {
+        let c = parse("{}").unwrap();
+        assert_eq!(c.shutdown, Shutdown::default());
+        assert_eq!(
+            (
+                c.shutdown.grace_period_seconds,
+                c.shutdown.graceful_shutdown_timeout_seconds
+            ),
+            (5, 10)
+        );
+        let c = parse("shutdown: {grace_period_seconds: 0, graceful_shutdown_timeout_seconds: 3}")
+            .unwrap();
+        assert_eq!(c.shutdown.grace_period_seconds, 0);
+        assert!(parse("shutdown: {bogus: 1}").is_err());
+    }
+    // YAML parser parity (serde_yaml -> serde_norway): anchors, duplicate keys, tags, merge
+    #[test]
+    fn yaml_anchors_and_duplicate_keys() {
+        let ok =
+            "upstreams:\n  - &u {name: a, endpoints: ['x:1']}\nroutes:\n  - {name: r, upstream: a}";
+        assert!(parse(ok).is_ok());
+        assert!(
+            parse("upstreams: []\nupstreams: []").is_err(),
+            "duplicate keys rejected"
+        );
+        assert!(parse("routes: !!str x").is_err());
+        assert!(parse("routes: &a [*a]").is_err());
     }
     #[test]
     fn sample_config_is_valid() {

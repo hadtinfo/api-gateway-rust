@@ -1,0 +1,180 @@
+# Sample upstreams (one Deployment + Service each) for the smoke test.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: echo-http-1
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: echo-http-1}
+  template:
+    metadata:
+      labels: {app: echo-http-1, app.kubernetes.io/part-of: apigw-smoke}
+    spec:
+      terminationGracePeriodSeconds: 5
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: upstream
+          image: apigw/upstream:dev
+          imagePullPolicy: IfNotPresent
+          env: [{name: NAME, value: http-1}]
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: echo-http-1
+spec:
+  selector: {app: echo-http-1}
+  ports: [{port: 8000, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: echo-http-2
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: echo-http-2}
+  template:
+    metadata:
+      labels: {app: echo-http-2, app.kubernetes.io/part-of: apigw-smoke}
+    spec:
+      terminationGracePeriodSeconds: 5
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: upstream
+          image: apigw/upstream:dev
+          imagePullPolicy: IfNotPresent
+          env: [{name: NAME, value: http-2}]
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: echo-http-2
+spec:
+  selector: {app: echo-http-2}
+  ports: [{port: 8000, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: echo-ws
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: echo-ws}
+  template:
+    metadata:
+      labels: {app: echo-ws, app.kubernetes.io/part-of: apigw-smoke}
+    spec:
+      terminationGracePeriodSeconds: 5
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: upstream
+          image: apigw/upstream:dev
+          imagePullPolicy: IfNotPresent
+          env: [{name: NAME, value: ws}]
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: echo-ws
+spec:
+  selector: {app: echo-ws}
+  ports: [{port: 8000, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: echo-sse
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: echo-sse}
+  template:
+    metadata:
+      labels: {app: echo-sse, app.kubernetes.io/part-of: apigw-smoke}
+    spec:
+      terminationGracePeriodSeconds: 5
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: upstream
+          image: apigw/upstream:dev
+          imagePullPolicy: IfNotPresent
+          env: [{name: NAME, value: sse}]
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: echo-sse
+spec:
+  selector: {app: echo-sse}
+  ports: [{port: 8000, targetPort: http}]

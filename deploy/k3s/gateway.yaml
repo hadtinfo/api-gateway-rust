@@ -1,0 +1,95 @@
+# Gateway: ConfigMap (hot-reloaded, mounted as a directory so kubelet updates propagate),
+# Deployment and Service. Images are loaded locally, see README "k3s".
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+data:
+  gateway.yaml: |
+    # Sample gateway config (hot-reloaded: edit this file and the gateway picks it up within ~1s).
+    listen: { http: "0.0.0.0:8080" }
+    admin: { listen: "0.0.0.0:9090" }   # /metrics, /healthz (do not publish publicly)
+
+    # Enable JWT routes by adding (needs an IdP JWKS endpoint; RS256/ES256 only):
+    # jwt: { issuer: "https://idp.example.com", audience: "gateway", jwks_url: "https://idp.example.com/.well-known/jwks.json" }
+
+    upstreams:
+      - name: web
+        algorithm: round_robin
+        endpoints: ["echo-http-1:8000", "echo-http-2:8000"]
+        health_check_path: /healthz
+        health_check: { interval_secs: 5, timeout_secs: 2, unhealthy_threshold: 2, healthy_threshold: 2 }
+      - name: ws
+        endpoints: ["echo-ws:8000"]
+      - name: sse
+        algorithm: least_conn
+        endpoints: ["echo-sse:8000"]
+
+    consumers:
+      # SHA-256 of the key "demo-key"; generate yours with: printf 'key' | sha256sum
+      - { name: demo, api_key_sha256: "c48a01f49fd0f2cc404bc3cbbc80e91457a3d41bb429a695243de4c61794155c" }
+
+    routes:
+      - { name: web,    match: { path_prefix: /web }, upstream: web, rate_limit: { rps: 20, burst: 40 } }
+      - { name: secure, match: { path_prefix: /secure }, upstream: web, auth: api_key, rate_limit: { rps: 5, burst: 10 } }
+      - { name: ws,     match: { path_prefix: /ws }, upstream: ws }
+      - { name: sse,    match: { path_prefix: /sse }, upstream: sse }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: gateway}
+  template:
+    metadata:
+      labels: {app: gateway, app.kubernetes.io/part-of: apigw-smoke}
+    spec:
+      # = shutdown.grace_period_seconds (5) + graceful_shutdown_timeout_seconds (10) + 5s margin
+      terminationGracePeriodSeconds: 20
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: gateway
+          image: apigw/gateway:dev
+          imagePullPolicy: IfNotPresent
+          env: [{name: RUST_LOG, value: info}]
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: admin, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: admin}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: cfg, mountPath: /etc/gateway, readOnly: true}
+      volumes:
+        - name: cfg
+          configMap: {name: gateway-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+spec:
+  selector: {app: gateway}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+    - {name: admin, port: 9090, targetPort: admin}

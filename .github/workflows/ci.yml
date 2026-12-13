@@ -1,12 +1,14 @@
 name: ci
 on: [push, pull_request]
+permissions:
+  contents: read
 env:
   CARGO_TERM_COLOR: always
 jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y cmake clang protobuf-compiler
       - uses: dtolnay/rust-toolchain@stable
         with: { components: "rustfmt, clippy" }
@@ -15,27 +17,81 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - name: TLS (rustls + aws-lc-rs) builds and lints
-        run: cargo clippy -p gateway-core --features tls-rustls --locked -- -D warnings
+        run: cargo clippy -p gateway-core --features tls-rustls --all-targets --locked -- -D warnings
       - name: sample config validates
         run: cargo run -q -p gateway-cli --locked -- validate -c deploy/gateway.example.yaml
       - name: compose file parses
         run: python3 -c "import yaml,sys; yaml.safe_load(open('deploy/docker-compose.yml'))"
+      - name: scripts are valid bash
+        run: for f in scripts/*.sh; do bash -n "$f"; done && shellcheck -S warning scripts/*.sh
+      - name: k3s manifests render and validate
+        run: |
+          kubectl kustomize deploy/k3s > /tmp/k3s.yaml
+          curl -sL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          ./kubeconform -strict -summary -kubernetes-version 1.31.0 /tmp/k3s.yaml
+          # the ConfigMap's embedded gateway config must be valid too
+          awk '/^  gateway.yaml: \|/{f=1;next} /^kind|^---/{f=0} f' /tmp/k3s.yaml | sed 's/^    //' > /tmp/gw-k3s.yaml
+          cargo run -q -p gateway-cli --locked -- validate -c /tmp/gw-k3s.yaml
+  tls:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y cmake clang protobuf-compiler
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { key: tls }
+      - name: TLS 1.3 / X25519MLKEM768 / legacy-TLS rejection
+        run: cargo test -p gateway-core --features tls-rustls --locked --test tls -- --nocapture
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v4
+      - name: build gateway image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: gateway
+          load: true
+          tags: apigw/gateway:dev
+          cache-from: type=gha,scope=gateway
+          cache-to: type=gha,scope=gateway,mode=max
+      - name: build upstream image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: upstream
+          load: true
+          tags: apigw/upstream:dev
+          cache-from: type=gha,scope=upstream
+          cache-to: type=gha,scope=upstream,mode=max
+      - name: compose up (uses the images built above)
+        run: docker compose -f deploy/docker-compose.yml up -d --no-build
+      - name: smoke test
+        run: scripts/smoke-compose.sh
+      - name: logs
+        if: always()
+        run: docker compose -f deploy/docker-compose.yml logs --no-color
+      - name: compose down
+        if: always()
+        run: docker compose -f deploy/docker-compose.yml down -v
   deny:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: EmbarkStudios/cargo-deny-action@v2
         with: { arguments: --all-features, command: check }
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cargo install cargo-audit --locked
-      - run: cargo audit   # fails on vulnerabilities; unmaintained notices are warnings
+      # reads .cargo/audit.toml (documented ignores for transitive Pingora deps); any warning left fails
+      - run: cargo audit -D warnings
   fuzz-smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@nightly
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: "fuzz -> target" }

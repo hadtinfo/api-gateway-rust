@@ -1,5 +1,7 @@
 #!/bin/sh
 # TLS spike (ADR 0001): gateway built with --features tls-rustls must negotiate X25519MLKEM768.
+# NOTE: superseded by the automated test crates/gateway-core/tests/tls.rs (CI job `tls`);
+# kept as a manual reproduction aid / documentation.
 # Usage: run from examples/tls-spike. Needs openssl, cargo.
 set -e
 d=$(mktemp -d); cd "$(dirname "$0")"

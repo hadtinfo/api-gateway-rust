@@ -3,6 +3,14 @@
 
 [advisories]
 yanked = "deny"
+# Unmaintained notices for transitive deps of pingora-* 0.9.1 (no vulnerability). Reviewed
+# 2026-12-12; revisit on every Pingora upgrade. Mirrors .cargo/audit.toml.
+ignore = [
+  { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml via pingora-core's serde_yaml; own code uses serde_norway" },
+  { id = "RUSTSEC-2024-0388", reason = "derivative proc-macro via pingora-core/load-balancing; no fix available" },
+  { id = "RUSTSEC-2025-0134", reason = "rustls-pemfile via pingora-rustls; own code uses rustls-pki-types PEM API" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono via pingora-core; unmaintained notice only" },
+]
 
 [licenses]
 # Approved allow-list (owner decision 2026-12-12). Copyleft (GPL/AGPL/LGPL) is not allowed.
