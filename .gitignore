@@ -18,6 +18,8 @@
 .env.*
 *.pem
 *.key
+# Test-only keys (not secrets) used by integration tests; see tests/data/README
+!crates/*/tests/data/*.pem
 
 # Editors / OS
 .idea/
